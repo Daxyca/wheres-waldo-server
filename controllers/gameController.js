@@ -8,29 +8,38 @@ export async function gameStartPost(req, res) {
       obj[item.name] = coords;
       return obj;
     }, {});
+    const answersCount = image.answers.length;
     delete image.answers;
     const game = {
       image,
       startTime: new Date(),
       answers,
+      done: [],
+      answersCount,
     };
     req.session.game = game;
-    res.json({ message: "Added image and started game!" });
+    res.json({ start: true, message: "Game started!" });
   } else {
-    res.json({ message: "Game not started yet." });
+    res.json({ start: false, message: "Game not started." });
   }
 }
 
 export function gameAnswerPost(req, res) {
+  const game = req.session.game;
+  if (game.score) {
+    return res.json({ end: true, message: "Game already ended!" });
+  }
   const userAnswer = req.body;
   const { choice, coords } = userAnswer;
   const [x, y] = coords;
-  const { answers } = req.session.game;
-  const answer = answers[choice];
+  const answer = game.answers[choice];
   if (!answer) {
     throw Error("Invalid choice!");
   }
-  if (
+
+  if (game.done.includes(choice)) {
+    res.json({ duplicate: true, message: "Duplicate answer." });
+  } else if (
     x < Number(answer[0]) ||
     x > Number(answer[1]) ||
     y < Number(answer[2]) ||
@@ -38,6 +47,18 @@ export function gameAnswerPost(req, res) {
   ) {
     res.json({ correct: false, message: "Incorrect answer." });
   } else {
-    res.json({ correct: true, message: "Correct answer." });
+    game.done.push(choice);
+    if (game.done.length === game.answersCount) {
+      const score = (new Date() - new Date(game.startTime)) / 1000 + "s";
+      res.json({
+        correct: true,
+        end: true,
+        message: "Game ended.",
+        score,
+      });
+      game.score = score;
+    } else {
+      res.json({ correct: true, message: "Correct answer." });
+    }
   }
 }
